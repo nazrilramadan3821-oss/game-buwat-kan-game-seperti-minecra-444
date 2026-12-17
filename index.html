@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Sandbox 2D - Minecraft Style</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #87CEEB;
+            font-family: sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #87CEEB;
+        }
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px;
+        }
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.4);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            pointer-events: auto;
+        }
+        .inventory {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 8px;
+            border-radius: 10px;
+            pointer-events: auto;
+            align-self: center;
+            margin-bottom: 5px;
+            overflow-x: auto;
+            max-width: 100%;
+        }
+        .slot {
+            width: 45px;
+            height: 45px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+        }
+        .slot.selected {
+            border-color: #ffeb3b;
+            background: rgba(255, 235, 59, 0.3);
+            transform: scale(1.05);
+        }
+        .slot-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 3px;
+        }
+        .slot-count {
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 10px;
+            color: white;
+            font-weight: bold;
+            text-shadow: 1px 1px 1px black;
+        }
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            pointer-events: none;
+            margin-bottom: 5px;
+        }
+        .control-group {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            font-size: 20px;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .btn:active {
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(0.95);
+        }
+        #info-panel {
+            position: absolute;
+            top: 60px;
+            left: 10px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div class="hud-top">
+            <div><strong>Sandbox 2D</strong></div>
+            <div id="fps-counter">FPS: 60</div>
+        </div>
+        <div id="info-panel">
+            Kontrol: A/D / Tombol Kiri-Kanan untuk Jalan<br>
+            W / Tombol Atas untuk Lompat<br>
+            Ketuk dunia untuk Gali/Taruh Blok
+        </div>
+        <div>
+            <div class="inventory" id="inventory"></div>
+            <div class="controls">
+                <div class="control-group">
+                    <div class="btn" id="btn-left">&#8592;</div>
+                    <div class="btn" id="btn-right">&#8594;</div>
+                </div>
+                <div class="control-group">
+                    <div class="btn" id="btn-jump">&#8593;</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const TILE_SIZE = 32;
+        const WORLD_WIDTH = 150;
+        const WORLD_HEIGHT = 80;
+
+        const BLOCK = {
+            AIR: 0,
+            GRASS: 1,
+            DIRT: 2,
+            STONE: 3,
+            WOOD: 4,
+            LEAVES: 5,
+            SAND: 6
+        };
+
+        const blockProperties = {
+            [BLOCK.AIR]: { name: 'Udara', solid: false, color: 'transparent' },
+            [BLOCK.GRASS]: { name: 'Rumput', solid: true, color: '#55a034', topColor: '#7cfc00' },
+            [BLOCK.DIRT]: { name: 'Tanah', solid: true, color: '#8b5a2b' },
+            [BLOCK.STONE]: { name: 'Batu', solid: true, color: '#808080' },
+            [BLOCK.WOOD]: { name: 'Kayu', solid: true, color: '#a0522d' },
+            [BLOCK.LEAVES]: { name: 'Daun', solid: true, color: '#228b22' },
+            [BLOCK.SAND]: { name: 'Pasir', solid: true, color: '#f4a460' }
+        };
+
+        let world = [];
+        function generateWorld() {
+            world = [];
+            for (let x = 0; x < WORLD_WIDTH; x++) {
+                world[x] = [];
+                let surfaceHeight = Math.floor(WORLD_HEIGHT / 2 + Math.sin(x * 0.05) * 5 + Math.cos(x * 0.02) * 8);
+                
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    if (y < surfaceHeight) {
+                        world[x][y] = BLOCK.AIR;
+                    } else if (y === surfaceHeight) {
+                        world[x][y] = (surfaceHeight > WORLD_HEIGHT / 2 + 6) ? BLOCK.SAND : BLOCK.GRASS;
+                    } else if (y < surfaceHeight + 4) {
+                        world[x][y] = BLOCK.DIRT;
+                    } else {
+                        world[x][y] = BLOCK.STONE;
+                    }
+                }
+            }
+
+            // Generate trees
+            for (let x = 5; x < WORLD_WIDTH - 5; x += Math.floor(Math.random() * 8) + 6) {
+                let surfaceY = 0;
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    if (world[x][y] !== BLOCK.AIR) {
+                        surfaceY = y;
+                        break;
+                    }
+                }
+                if (surfaceY > 0 && world[x][surfaceY] === BLOCK.GRASS) {
+                    let treeHeight = 4 + Math.floor(Math.random() * 3);
+                    for (let ty = 1; ty <= treeHeight; ty++) {
+                        if (surfaceY - ty >= 0) {
+                            world[x][surfaceY - ty] = BLOCK.WOOD;
+                        }
+                    }
+                    let leafStart = surfaceY - treeHeight;
+                    for (let lx = -2; lx <= 2; lx++) {
+                        for (let ly = -2; ly <= 1; ly++) {
+                            let nx = x + lx;
+                            let ny = leafStart + ly;
+                            if (nx >= 0 && nx < WORLD_WIDTH && ny >= 0 && ny < WORLD_HEIGHT) {
+                                if (world[nx][ny] === BLOCK.AIR) {
+                                    world[nx][ny] = BLOCK.LEAVES;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        generateWorld();
+
+        let player = {
+            x: WORLD_WIDTH * TILE_SIZE / 2,
+            y: 10 * TILE_SIZE,
+            width: 22,
+            height: 48,
+            vx: 0,
+            vy: 0,
+            speed: 3.5,
+            jumpForce: -10,
+            gravity: 0.45,
+            grounded: false
+        };
+
+        let camera = {
+            x: 0,
+            y: 0
+        };
+
+        let inventory = [
+            { block: BLOCK.GRASS, count: 99 },
+            { block: BLOCK.DIRT, count: 99 },
+            { block: BLOCK.STONE, count: 99 },
+            { block: BLOCK.WOOD, count: 99 },
+            { block: BLOCK.LEAVES, count: 99 },
+            { block: BLOCK.SAND, count: 99 }
+        ];
+        let selectedSlot = 0;
+
+        function buildInventoryUI() {
+            const invEl = document.getElementById('inventory');
+            invEl.innerHTML = '';
+            inventory.forEach((item, index) => {
+                const slot = document.createElement('div');
+                slot.className = `slot ${index === selectedSlot ? 'selected' : ''}`;
+                slot.onclick = () => {
+                    selectedSlot = index;
+                    buildInventoryUI();
+                };
+
+                const icon = document.createElement('div');
+                icon.className = 'slot-icon';
+                const prop = blockProperties[item.block];
+                icon.style.background = prop.topColor || prop.color;
+                slot.appendChild(icon);
+
+                const count = document.createElement('div');
+                count.className = 'slot-count';
+                count.textContent = item.count;
+                slot.appendChild(count);
+
+                invEl.appendChild(slot);
+            });
+        }
+        buildInventoryUI();
+
+        let keys = { left: false, right: false, jump: false };
+
+        window.addEventListener('keydown', e => {
+            if (e.key === 'a' || e.key === 'ArrowLeft') keys.left = true;
+            if (e.key === 'd' || e.key === 'ArrowRight') keys.right = true;
+            if (e.key === 'w' || e.key === 'ArrowUp' || e.key === ' ') keys.jump = true;
+        });
+
+        window.addEventListener('keyup', e => {
+            if (e.key === 'a' || e.key === 'ArrowLeft') keys.left = false;
+            if (e.key === 'd' || e.key === 'ArrowRight') keys.right = false;
+            if (e.key === 'w' || e.key === 'ArrowUp' || e.key === ' ') keys.jump = false;
+        });
+
+        function setupTouchBtn(id, keyName) {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', e => { e.preventDefault(); keys[keyName] = true; });
+            btn.addEventListener('touchend', e => { e.preventDefault(); keys[keyName] = false; });
+            btn.addEventListener('mousedown', e => { e.preventDefault(); keys[keyName] = true; });
+            btn.addEventListener('mouseup', e => { e.preventDefault(); keys[keyName] = false; });
+        }
+        setupTouchBtn('btn-left', 'left');
+        setupTouchBtn('btn-right', 'right');
+        setupTouchBtn('btn-jump', 'jump');
+
+        function isSolid(x, y) {
+            let wx = Math.floor(x / TILE_SIZE);
+            let wy = Math.floor(y / TILE_SIZE);
+            if (wx < 0 || wx >= WORLD_WIDTH || wy < 0 || wy >= WORLD_HEIGHT) return true;
+            return blockProperties[world[wx][wy]].solid;
+        }
+
+        function updatePlayer() {
+            player.vx = 0;
+            if (keys.left) player.vx = -player.speed;
+            if (keys.right) player.vx = player.speed;
+
+            player.vy += player.gravity;
+
+            // X Movement & Collision
+            player.x += player.vx;
+            if (player.vx > 0) {
+                if (isSolid(player.x + player.width, player.y) || isSolid(player.x + player.width, player.y + player.height - 2)) {
+                    player.x = Math.floor((player.x + player.width) / TILE_SIZE) * TILE_SIZE - player.width - 0.01;
+                }
+            } else if (player.vx < 0) {
+                if (isSolid(player.x, player.y) || isSolid(player.x, player.y + player.height - 2)) {
+                    player.x = Math.floor(player.x / TILE_SIZE) * TILE_SIZE + TILE_SIZE + 0.01;
+                }
+            }
+
+            // Y Movement & Collision
+            player.grounded = false;
+            player.y += player.vy;
+            if (player.vy > 0) {
+                if (isSolid(player.x + 2, player.y + player.height) || isSolid(player.x + player.width - 2, player.y + player.height)) {
+                    player.y = Math.floor((player.y + player.height) / TILE_SIZE) * TILE_SIZE - player.height - 0.01;
+                    player.vy = 0;
+                    player.grounded = true;
+                }
+            } else if (player.vy < 0) {
+                if (isSolid(player.x + 2, player.y) || isSolid(player.x + player.width - 2, player.y)) {
+                    player.y = Math.floor(player.y / TILE_SIZE) * TILE_SIZE + TILE_SIZE + 0.01;
+                    player.vy = 0;
+                }
+            }
+
+            if (keys.jump && player.grounded) {
+                player.vy = player.jumpForce;
+                player.grounded = false;
+            }
+
+            // Boundary
+            if (player.x < 0) player.x = 0;
+            if (player.x > WORLD_WIDTH * TILE_SIZE - player.width) player.x = WORLD_WIDTH * TILE_SIZE - player.width;
+            if (player.y > WORLD_HEIGHT * TILE_SIZE) {
+                player.y = 10 * TILE_SIZE;
+                player.x = WORLD_WIDTH * TILE_SIZE / 2;
+                player.vy = 0;
+            }
+
+            // Camera follow
+            camera.x = player.x - canvas.width / 2 + player.width / 2;
+            camera.y = player.y - canvas.height / 2 + player.height / 2;
+
+            let maxCamX = WORLD_WIDTH * TILE_SIZE - canvas.width;
+            let maxCamY = WORLD_HEIGHT * TILE_SIZE - canvas.height;
+            camera.x = Math.max(0, Math.min(camera.x, maxCamX));
+            camera.y = Math.max(0, Math.min(camera.y, maxCamY));
+        }
+
+        let mouseWorldX = 0;
+        let mouseWorldY = 0;
+
+        function handleWorldInteraction(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const screenX = clientX - rect.left;
+            const screenY = clientY - rect.top;
+
+            const wx = screenX + camera.x;
+            const wy = screenY + camera.y;
+
+            const tileX = Math.floor(wx / TILE_SIZE);
+            const tileY = Math.floor(wy / TILE_SIZE);
+
+            if (tileX < 0 || tileX >= WORLD_WIDTH || tileY < 0 || tileY >= WORLD_HEIGHT) return;
+
+            // Jarak jangkauan player
+            const pCenterX = player.x + player.width / 2;
+            const pCenterY = player.y + player.height / 2;
+            const targetCenterX = tileX * TILE_SIZE + TILE_SIZE / 2;
+            const targetCenterY = tileY * TILE_SIZE + TILE_SIZE / 2;
+
+            const dist = Math.hypot(pCenterX - targetCenterX, pCenterY - targetCenterY);
+            if (dist > TILE_SIZE * 5) return; // Batas jangkauan
+
+            if (world[tileX][tileY] !== BLOCK.AIR) {
+                // Gali blok
+                let minedBlock = world[tileX][tileY];
+                world[tileX][tileY] = BLOCK.AIR;
+                
+                // Tambah ke inventory
+                let found = inventory.find(i => i.block === minedBlock);
+                if (found) {
+                    found.count++;
+                } else {
+                    inventory.push({ block: minedBlock, count: 1 });
+                }
+                buildInventoryUI();
+            } else {
+                // Taruh blok
+                // Cek agar tidak menimpa player
+                const playerRect = { x: player.x, y: player.y, w: player.width, h: player.height };
+                const blockRect = { x: tileX * TILE_SIZE, y: tileY * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
+
+                const overlap = !(playerRect.x + playerRect.w < blockRect.x ||
+                                  playerRect.x > blockRect.x + blockRect.w ||
+                                  playerRect.y + playerRect.h < blockRect.y ||
+                                  playerRect.y > blockRect.y + blockRect.h);
+
+                if (!overlap && inventory[selectedSlot] && inventory[selectedSlot].count > 0) {
+                    world[tileX][tileY] = inventory[selectedSlot].block;
+                    inventory[selectedSlot].count--;
+                    if (inventory[selectedSlot].count <= 0) {
+                        inventory.splice(selectedSlot, 1);
+                        if (selectedSlot >= inventory.length) selectedSlot = Math.max(0, inventory.length - 1);
+                    }
+                    buildInventoryUI();
+                }
+            }
+        }
+
+        canvas.addEventListener('click', e => {
+            handleWorldInteraction(e.clientX, e.clientY);
+        });
+
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches.length === 1) {
+                // Hindari bentrok dengan tombol UI bawah
+                const touch = e.touches[0];
+                if (touch.clientY > canvas.height - 180 && touch.clientX < 220) return; // area tombol arah
+                if (touch.clientY > canvas.height - 120 && touch.clientX > canvas.width - 100) return; // area tombol lompat
+                handleWorldInteraction(touch.clientX, touch.clientY);
+            }
+        });
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background langit & matahari
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const startX = Math.floor(camera.x / TILE_SIZE);
+            const endX = Math.ceil((camera.x + canvas.width) / TILE_SIZE);
+            const startY = Math.floor(camera.y / TILE_SIZE);
+            const endY = Math.ceil((camera.y + canvas.height) / TILE_SIZE);
+
+            // Render Dunia
+            for (let x = Math.max(0, startX); x < Math.min(WORLD_WIDTH, endX); x++) {
+                for (let y = Math.max(0, startY); y < Math.min(WORLD_HEIGHT, endY); y++) {
+                    let blockID = world[x][y];
+                    if (blockID !== BLOCK.AIR) {
+                        let prop = blockProperties[blockID];
+                        let rx = Math.floor(x * TILE_SIZE - camera.x);
+                        let ry = Math.floor(y * TILE_SIZE - camera.y);
+
+                        ctx.fillStyle = prop.color;
+                        ctx.fillRect(rx, ry, TILE_SIZE, TILE_SIZE);
+
+                        if (prop.topColor && (y === 0 || world[x][y-1] === BLOCK.AIR)) {
+                            ctx.fillStyle = prop.topColor;
+                            ctx.fillRect(rx, ry, TILE_SIZE, 6);
+                        }
+
+                        // Border tipis balok
+                        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+                        ctx.strokeRect(rx, ry, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+            }
+
+            // Render Player
+            let prx = Math.floor(player.x - camera.x);
+            let pry = Math.floor(player.y - camera.y);
+
+            // Badan
+            ctx.fillStyle = '#ff3333';
+            ctx.fillRect(prx, pry + 16, player.width, player.height - 16);
+            // Kepala
+            ctx.fillStyle = '#ffccaa';
+            ctx.fillRect(prx + 2, pry, 18, 18);
+            // Mata
+            ctx.fillStyle = '#000';
+            ctx.fillRect(prx + 12, pry + 5, 4, 4);
+        }
+
+        let lastTime = performance.now();
+        let frameCount = 0;
+        let fpsTimer = 0;
+
+        function gameLoop(time) {
+            let dt = time - lastTime;
+            lastTime = time;
+
+            frameCount++;
+            fpsTimer += dt;
+            if (fpsTimer >= 1000) {
+                document.getElementById('fps-counter').textContent = `FPS: ${frameCount}`;
+                frameCount = 0;
+                fpsTimer = 0;
+            }
+
+            updatePlayer();
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
