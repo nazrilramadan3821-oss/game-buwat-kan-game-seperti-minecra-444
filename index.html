@@ -140,15 +140,14 @@
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
+    <div style="position: absolute; top: 10px; right: 10px; z-index: 1000; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 8px; color: white;">
+        <input type="text" id="gameInput" placeholder="Ketik sesuatu..." style="padding: 5px; border-radius: 4px; border: none; width: 200px;">
+    </div>
+    <div id="info-panel">Minecraft 2D Sandbox</div>
     <div id="ui">
         <div class="hud-top">
             <div><strong>Sandbox 2D</strong></div>
             <div id="fps-counter">FPS: 60</div>
-        </div>
-        <div id="info-panel">
-            Kontrol: A/D / Tombol Kiri-Kanan untuk Jalan<br>
-            W / Tombol Atas untuk Lompat<br>
-            Ketuk dunia untuk Gali/Taruh Blok
         </div>
         <div>
             <div class="inventory" id="inventory"></div>
@@ -547,6 +546,18 @@
         }
 
         requestAnimationFrame(gameLoop);
+
+        const inputEl = document.getElementById('gameInput');
+        const infoPanel = document.getElementById('info-panel');
+        const defaultInfoText = infoPanel.innerHTML;
+
+        inputEl.addEventListener('input', () => {
+            if (inputEl.value.trim() !== '') {
+                infoPanel.innerHTML = "Minecraft 2D adalah game sandbox bertahan hidup di mana pemain dapat menjelajahi dunia 2 dimensi, menggali balok, mengumpulkan sumber daya, dan membangun berbagai struktur kreatif.";
+            } else {
+                infoPanel.innerHTML = defaultInfoText;
+            }
+        });
     </script>
 </body>
 </html>
