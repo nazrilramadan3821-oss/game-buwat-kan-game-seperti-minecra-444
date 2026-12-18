@@ -418,8 +418,10 @@
             }
         }
 
-        btnMine.addEventListener('pointerdown', e => { e.preventDefault(); setAction('mine'); });
-        btnPlace.addEventListener('pointerdown', e => { e.preventDefault(); setAction('place'); });
+        if (btnMine) btnMine.addEventListener('pointerdown', e => { e.preventDefault(); setAction('mine'); });
+        if (btnPlace) btnPlace.addEventListener('pointerdown', e => { e.preventDefault(); setAction('place'); });
+        if (btnMine) setupTouchBtn('btn-mine', 'mine');
+        if (btnPlace) setupTouchBtn('btn-place', 'place');
 
         function isSolid(x, y) {
             let wx = Math.floor(x / TILE_SIZE);
