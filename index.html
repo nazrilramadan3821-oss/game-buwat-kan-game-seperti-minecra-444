@@ -15,6 +15,7 @@
             padding: 0;
             width: 100%;
             height: 100%;
+            max-width: 100%;
             overflow: hidden;
             background: #87CEEB;
             font-family: sans-serif;
@@ -156,10 +157,56 @@
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
-    <div class="action-buttons">
-        <div class="action-btn" id="btn-mine">Gali</div>
-        <div class="action-btn active" id="btn-place">Taruh</div>
-    </div>
+    <style>
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .control-group {
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+        }
+        .right-controls {
+            display: grid;
+            grid-template-areas:
+                "mine jump"
+                "place jump";
+            gap: 12px;
+            align-items: end;
+            pointer-events: auto;
+        }
+        #btn-mine {
+            grid-area: mine;
+            width: 56px;
+            height: 56px;
+            font-size: 16px;
+        }
+        #btn-place {
+            grid-area: place;
+            width: 56px;
+            height: 56px;
+            font-size: 16px;
+        }
+        #btn-jump {
+            grid-area: jump;
+            width: 64px;
+            height: 64px;
+            font-size: 24px;
+        }
+        .action-btn.active {
+            background: rgba(255, 255, 0, 0.7) !important;
+            border: 3px solid #ffcc00 !important;
+            box-shadow: 0 0 10px rgba(255, 255, 0, 0.8);
+        }
+    </style>
     <div id="ui">
         <div class="hud-top">
             <div><strong>Sandbox 2D</strong></div>
@@ -172,7 +219,9 @@
                     <div class="btn" id="btn-left">&#8592;</div>
                     <div class="btn" id="btn-right">&#8594;</div>
                 </div>
-                <div class="control-group">
+                <div class="right-controls">
+                    <div class="btn action-btn" id="btn-mine">Gali</div>
+                    <div class="btn action-btn active" id="btn-place">Taruh</div>
                     <div class="btn" id="btn-jump">&#8593;</div>
                 </div>
             </div>
