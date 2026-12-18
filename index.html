@@ -38,6 +38,34 @@
             justify-content: space-between;
             padding: 10px;
         }
+        .action-buttons {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+            z-index: 1000;
+        }
+        .action-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            cursor: pointer;
+        }
+        .action-btn.active {
+            background: rgba(255, 255, 255, 0.7);
+            color: black;
+        }
         .hud-top {
             display: flex;
             justify-content: space-between;
@@ -124,26 +152,14 @@
             background: rgba(255, 255, 255, 0.5);
             transform: scale(0.95);
         }
-        #info-panel {
-            position: absolute;
-            top: 60px;
-            left: 10px;
-            background: rgba(0,0,0,0.6);
-            color: white;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 12px;
-            pointer-events: none;
-            line-height: 1.4;
-        }
     </style>
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
-    <div style="position: absolute; top: 10px; right: 10px; z-index: 1000; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 8px; color: white;">
-        <input type="text" id="gameInput" placeholder="Ketik sesuatu..." style="padding: 5px; border-radius: 4px; border: none; width: 200px;">
+    <div class="action-buttons">
+        <div class="action-btn" id="btn-mine">Gali</div>
+        <div class="action-btn active" id="btn-place">Taruh</div>
     </div>
-    <div id="info-panel">Minecraft 2D Sandbox</div>
     <div id="ui">
         <div class="hud-top">
             <div><strong>Sandbox 2D</strong></div>
@@ -174,7 +190,7 @@
         window.addEventListener('resize', resize);
         resize();
 
-        const TILE_SIZE = 32;
+        const TILE_SIZE = 19;
         const WORLD_WIDTH = 150;
         const WORLD_HEIGHT = 80;
 
@@ -322,14 +338,37 @@
 
         function setupTouchBtn(id, keyName) {
             const btn = document.getElementById(id);
-            btn.addEventListener('touchstart', e => { e.preventDefault(); keys[keyName] = true; });
-            btn.addEventListener('touchend', e => { e.preventDefault(); keys[keyName] = false; });
-            btn.addEventListener('mousedown', e => { e.preventDefault(); keys[keyName] = true; });
-            btn.addEventListener('mouseup', e => { e.preventDefault(); keys[keyName] = false; });
+            const activate = e => { e.preventDefault(); keys[keyName] = true; };
+            const deactivate = e => { e.preventDefault(); keys[keyName] = false; };
+            btn.addEventListener('touchstart', activate, {passive: false});
+            btn.addEventListener('touchend', deactivate, {passive: false});
+            btn.addEventListener('touchcancel', deactivate, {passive: false});
+            btn.addEventListener('mousedown', activate);
+            btn.addEventListener('mouseup', deactivate);
+            btn.addEventListener('pointerup', deactivate);
+            btn.addEventListener('pointercancel', deactivate);
         }
         setupTouchBtn('btn-left', 'left');
         setupTouchBtn('btn-right', 'right');
         setupTouchBtn('btn-jump', 'jump');
+
+        let actionType = 'place'; // 'mine' atau 'place'
+        const btnMine = document.getElementById('btn-mine');
+        const btnPlace = document.getElementById('btn-place');
+
+        function setAction(type) {
+            actionType = type;
+            if (type === 'mine') {
+                btnMine.classList.add('active');
+                btnPlace.classList.remove('active');
+            } else {
+                btnPlace.classList.add('active');
+                btnMine.classList.remove('active');
+            }
+        }
+
+        btnMine.addEventListener('pointerdown', e => { e.preventDefault(); setAction('mine'); });
+        btnPlace.addEventListener('pointerdown', e => { e.preventDefault(); setAction('place'); });
 
         function isSolid(x, y) {
             let wx = Math.floor(x / TILE_SIZE);
@@ -422,54 +461,45 @@
             const dist = Math.hypot(pCenterX - targetCenterX, pCenterY - targetCenterY);
             if (dist > TILE_SIZE * 5) return; // Batas jangkauan
 
-            if (world[tileX][tileY] !== BLOCK.AIR) {
-                // Gali blok
-                let minedBlock = world[tileX][tileY];
-                world[tileX][tileY] = BLOCK.AIR;
-                
-                // Tambah ke inventory
-                let found = inventory.find(i => i.block === minedBlock);
-                if (found) {
-                    found.count++;
-                } else {
-                    inventory.push({ block: minedBlock, count: 1 });
-                }
-                buildInventoryUI();
-            } else {
-                // Taruh blok
-                // Cek agar tidak menimpa player
-                const playerRect = { x: player.x, y: player.y, w: player.width, h: player.height };
-                const blockRect = { x: tileX * TILE_SIZE, y: tileY * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
-
-                const overlap = !(playerRect.x + playerRect.w < blockRect.x ||
-                                  playerRect.x > blockRect.x + blockRect.w ||
-                                  playerRect.y + playerRect.h < blockRect.y ||
-                                  playerRect.y > blockRect.y + blockRect.h);
-
-                if (!overlap && inventory[selectedSlot] && inventory[selectedSlot].count > 0) {
-                    world[tileX][tileY] = inventory[selectedSlot].block;
-                    inventory[selectedSlot].count--;
-                    if (inventory[selectedSlot].count <= 0) {
-                        inventory.splice(selectedSlot, 1);
-                        if (selectedSlot >= inventory.length) selectedSlot = Math.max(0, inventory.length - 1);
+            if (actionType === 'mine') {
+                if (world[tileX][tileY] !== BLOCK.AIR) {
+                    let minedBlock = world[tileX][tileY];
+                    world[tileX][tileY] = BLOCK.AIR;
+                    
+                    let found = inventory.find(i => i.block === minedBlock);
+                    if (found) {
+                        found.count++;
+                    } else {
+                        inventory.push({ block: minedBlock, count: 1 });
                     }
                     buildInventoryUI();
+                }
+            } else {
+                if (world[tileX][tileY] === BLOCK.AIR) {
+                    const playerRect = { x: player.x, y: player.y, w: player.width, h: player.height };
+                    const blockRect = { x: tileX * TILE_SIZE, y: tileY * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
+
+                    const overlap = !(playerRect.x + playerRect.w < blockRect.x ||
+                                      playerRect.x > blockRect.x + blockRect.w ||
+                                      playerRect.y + playerRect.h < blockRect.y ||
+                                      playerRect.y > blockRect.y + blockRect.h);
+
+                    if (!overlap && inventory[selectedSlot] && inventory[selectedSlot].count > 0) {
+                        world[tileX][tileY] = inventory[selectedSlot].block;
+                        inventory[selectedSlot].count--;
+                        if (inventory[selectedSlot].count <= 0) {
+                            inventory.splice(selectedSlot, 1);
+                            if (selectedSlot >= inventory.length) selectedSlot = Math.max(0, inventory.length - 1);
+                        }
+                        buildInventoryUI();
+                    }
                 }
             }
         }
 
-        canvas.addEventListener('click', e => {
+        canvas.addEventListener('pointerdown', e => {
+            e.preventDefault();
             handleWorldInteraction(e.clientX, e.clientY);
-        });
-
-        canvas.addEventListener('touchstart', e => {
-            if (e.touches.length === 1) {
-                // Hindari bentrok dengan tombol UI bawah
-                const touch = e.touches[0];
-                if (touch.clientY > canvas.height - 180 && touch.clientX < 220) return; // area tombol arah
-                if (touch.clientY > canvas.height - 120 && touch.clientX > canvas.width - 100) return; // area tombol lompat
-                handleWorldInteraction(touch.clientX, touch.clientY);
-            }
         });
 
         function render() {
@@ -547,17 +577,6 @@
 
         requestAnimationFrame(gameLoop);
 
-        const inputEl = document.getElementById('gameInput');
-        const infoPanel = document.getElementById('info-panel');
-        const defaultInfoText = infoPanel.innerHTML;
-
-        inputEl.addEventListener('input', () => {
-            if (inputEl.value.trim() !== '') {
-                infoPanel.innerHTML = "Minecraft 2D adalah game sandbox bertahan hidup di mana pemain dapat menjelajahi dunia 2 dimensi, menggali balok, mengumpulkan sumber daya, dan membangun berbagai struktur kreatif.";
-            } else {
-                infoPanel.innerHTML = defaultInfoText;
-            }
-        });
     </script>
 </body>
 </html>
